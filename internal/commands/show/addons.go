@@ -34,27 +34,27 @@ import (
 
 var (
 	// cluster represents the cluster => namespace/name
+	// profileNames is the list of all ClusterProfiles/Profiles (kind/name) causing the resource
+	// to be deployed in the cluster
+	// resourceKind is the kind of the resource, HelmChart for a helm release
 	// resourceNamespace and resourceName is the kubernetes resource/helm release namespace/name
 	// resourceVersion applies to helm releases only and it is the helm chart version
 	// lastApplied represents the time resource was updated
-	// clusterProfileNames is the list of all ClusterProfiles causing the resource to be deployed
-	// in the cluster
-	genAddOnsRow = func(cluster, resourceType, resourceNamespace, resourceName, resourceVersion,
-		lastApplied string, clusterProfileNames []string, deploymentType configv1beta1.DeploymentType) []string {
-		clusterProfiles := strings.Join(clusterProfileNames, ";")
+	genAddOnsRow = func(cluster string, profileNames []string, resourceKind, resourceNamespace, resourceName,
+		resourceVersion, lastApplied string, deploymentType configv1beta1.DeploymentType) []string {
 		location := "Managed cluster"
 		if deploymentType == configv1beta1.DeploymentTypeLocal {
 			location = "Management cluster"
 		}
 		return []string{
 			cluster,
-			resourceType,
-			resourceNamespace,
+			valueOrNone(strings.Join(profileNames, ";")),
+			resourceKind,
+			valueOrNone(resourceNamespace),
 			resourceName,
-			resourceVersion,
+			valueOrNone(resourceVersion),
 			lastApplied,
 			location,
-			clusterProfiles,
 		}
 	}
 )
@@ -63,7 +63,7 @@ func displayAddOns(ctx context.Context, passedNamespace, passedCluster, passedPr
 	helmOnly, resourcesOnly bool, logger logr.Logger) error {
 
 	table := tablewriter.NewWriter(os.Stdout)
-	table.Header("CLUSTER", "RESOURCE TYPE", "NAMESPACE", "NAME", "VERSION", "TIME", "DEPLOYMENT TYPE", "PROFILES")
+	table.Header("CLUSTER", "PROFILES", "KIND", "NAMESPACE", "NAME", "VERSION", "TIME", "DEPLOYMENT TYPE")
 
 	if err := displayAddOnsInNamespaces(ctx, passedNamespace, passedCluster,
 		passedProfile, helmOnly, resourcesOnly, table, logger); err != nil {
@@ -138,8 +138,9 @@ func displayAddOnsForCluster(clusterConfiguration *configv1beta1.ClusterConfigur
 		helmCharts := instance.GetHelmReleases(clusterConfiguration, logger)
 		for chart := range helmCharts {
 			if doConsiderProfile(helmCharts[chart], passedProfile) {
-				if err := table.Append(genAddOnsRow(clusterInfo, "helm chart", chart.Namespace, chart.ReleaseName, chart.ChartVersion,
-					chart.LastAppliedTime.String(), helmCharts[chart], configv1beta1.DeploymentTypeRemote)); err != nil {
+				if err := table.Append(genAddOnsRow(clusterInfo, helmCharts[chart], helmChartKind,
+					chart.Namespace, chart.ReleaseName, chart.ChartVersion,
+					formatTime(chart.LastAppliedTime), configv1beta1.DeploymentTypeRemote)); err != nil {
 					return err
 				}
 			}
@@ -150,9 +151,9 @@ func displayAddOnsForCluster(clusterConfiguration *configv1beta1.ClusterConfigur
 		resources := instance.GetResources(clusterConfiguration, logger)
 		for resource := range resources {
 			if doConsiderProfile(resources[resource], passedProfile) {
-				if err := table.Append(genAddOnsRow(clusterInfo, fmt.Sprintf("%s:%s", resource.Group, resource.Kind),
-					resource.Namespace, resource.Name, "N/A",
-					resource.LastAppliedTime.String(), resources[resource], resource.DeploymentType)); err != nil {
+				if err := table.Append(genAddOnsRow(clusterInfo, resources[resource],
+					formatKind(resource.Group, resource.Kind), resource.Namespace, resource.Name, "",
+					formatTime(resource.LastAppliedTime), resource.DeploymentType)); err != nil {
 					return err
 				}
 			}

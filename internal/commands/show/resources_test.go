@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -30,6 +29,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/klog/v2/textlogger"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -101,40 +101,33 @@ var _ = Describe("Resources", func() {
 
 		/*
 			// This is an example of how the table needs to look like
-			+-------------------------------------+--------------------------+----------------+-------------------------+----------------------------+
-			|               CLUSTER               |           GVK            |   NAMESPACE    |          NAME           |          MESSAGE           |
-			+-------------------------------------+--------------------------+----------------+-------------------------+----------------------------+
-			| default/sveltos-management-workload | apps/v1, Kind=Deployment | kube-system    | calico-kube-controllers | All replicas 1 are healthy |
-			|                                     |                          | kube-system    | coredns                 | All replicas 2 are healthy |
-			|                                     |                          | projectsveltos | sveltos-agent-manager   | All replicas 1 are healthy |
-			+-------------------------------------+--------------------------+----------------+-------------------------+----------------------------+
+			+-------------------------------------+-----------------+----------------+-------------------------+----------------------------+
+			|               CLUSTER               |      KIND       |   NAMESPACE    |          NAME           |          MESSAGE           |
+			+-------------------------------------+-----------------+----------------+-------------------------+----------------------------+
+			| default/sveltos-management-workload | Deployment.apps | kube-system    | calico-kube-controllers | All replicas 1 are healthy |
+			| default/sveltos-management-workload | Deployment.apps | kube-system    | coredns                 | All replicas 2 are healthy |
+			| default/sveltos-management-workload | Service         | projectsveltos | sveltos-agent-manager   | All replicas 1 are healthy |
+			+-------------------------------------+-----------------+----------------+-------------------------+----------------------------+
 		*/
 
-		lines := strings.Split(buf.String(), "\n")
+		clusterInfo := fmt.Sprintf("%s/%s", hcr.Spec.ClusterNamespace, hcr.Spec.ClusterName)
 		for i := range hcr.Spec.ResourceStatuses {
-			verifyDisplayedResources(lines, &hcr.Spec.ResourceStatuses[i].ObjectRef,
+			verifyDisplayedResources(buf.String(), clusterInfo, &hcr.Spec.ResourceStatuses[i].ObjectRef,
 				hcr.Spec.ResourceStatuses[i].Message)
 		}
 		os.Stdout = old
 	})
 })
 
-func verifyDisplayedResources(lines []string, resource *corev1.ObjectReference, message string) {
-	found := false
-	for i := range lines {
-		if strings.Contains(lines[i], resource.Kind) &&
-			strings.Contains(lines[i], resource.APIVersion) &&
-			strings.Contains(lines[i], resource.Namespace) &&
-			strings.Contains(lines[i], resource.Name) &&
-			strings.Contains(lines[i], message) {
+func verifyDisplayedResources(output, clusterInfo string, resource *corev1.ObjectReference, message string) {
+	gv, err := schema.ParseGroupVersion(resource.APIVersion)
+	Expect(err).To(BeNil())
 
-			found = true
-			break
-		}
-	}
+	found := hasRow(output, clusterInfo, show.FormatKind(gv.Group, resource.Kind), resource.Namespace,
+		resource.Name, message)
 	if found != true {
 		By(fmt.Sprintf("Failed to verify resource %s:%s/%s", resource.Kind, resource.Namespace, resource.Name))
-		By(fmt.Sprintf("Results: %v", lines))
+		By(fmt.Sprintf("Results: %v", output))
 	}
 	Expect(found).To(BeTrue())
 }

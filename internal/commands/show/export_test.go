@@ -25,4 +25,9 @@ var (
 	DisplayHelmUpdates        = displayHelmUpdates
 	DisplayDriftHistory       = displayDriftHistory
 	DisplayUnhealthyResources = displayUnhealthyResources
+	DisplayPendingFeatures    = displayPendingFeatures
+	FormatKind                = formatKind
+	FormatProfile             = formatProfile
+	FormatTime                = formatTime
+	ValueOrNone               = valueOrNone
 )

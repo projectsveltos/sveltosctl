@@ -23,6 +23,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -96,16 +97,22 @@ var _ = Describe("AddOnss", func() {
 
 		/*
 			// This is an example of how the table needs to look like
-			+-------------------------------------+---------------+-----------+----------------+---------+--------------------+------------------+
-			|               CLUSTER               | RESOURCE TYPE | NAMESPACE |      NAME      | VERSION |             TIME   | CLUSTER PROFILE  |
-			+-------------------------------------+---------------+-----------+----------------+---------+--------------------+------------------+
-			| default/sveltos-management-workload | helm chart    | kyverno   | kyverno-latest | v2.5.0  | 2022-09-30 11:48:45| active           |
-			+-------------------------------------+---------------+-----------+----------------+---------+--------------------+------------------+
+			+-------------------------------------+--------------------+-----------+-----------+----------------+---------+----------------------+-----------------+
+			|               CLUSTER               |      PROFILES      |   KIND    | NAMESPACE |      NAME      | VERSION |         TIME         | DEPLOYMENT TYPE |
+			+-------------------------------------+--------------------+-----------+-----------+----------------+---------+----------------------+-----------------+
+			| default/sveltos-management-workload | ClusterProfile/cp1 | HelmChart | kyverno   | kyverno-latest | v2.5.0  | 2022-09-30T18:48:45Z | Managed cluster |
+			+-------------------------------------+--------------------+-----------+-----------+----------------+---------+----------------------+-----------------+
 		*/
 
 		lines := strings.Split(buf.String(), "\n")
 		verifyCharts(lines, clusterInfo, clusterProfileName1, charts1)
 		verifyCharts(lines, clusterInfo, clusterProfileName2, charts2)
+
+		// A helm chart is a HelmChart, the profile is kind/name and the time is RFC3339 in UTC
+		chart := &charts1[0]
+		Expect(hasRow(buf.String(), clusterInfo, "ClusterProfile/"+clusterProfileName1, "HelmChart", chart.Namespace,
+			chart.ReleaseName, chart.ChartVersion, chart.LastAppliedTime.UTC().Format(time.RFC3339),
+			"Managed cluster")).To(BeTrue(), buf.String())
 
 		os.Stdout = old
 	})
@@ -198,16 +205,22 @@ var _ = Describe("AddOnss", func() {
 
 		/*
 			// This is an example of how the table needs to look like
-			+-------------------------------------+---------------+-----------+----------------+---------+---------------------+------------------+
-			|               CLUSTER               | RESOURCE TYPE | NAMESPACE |      NAME      | VERSION |             TIME    | CLUSTER PROFILES |
-			+-------------------------------------+---------------+-----------+----------------+---------+---------------------+------------------+
-			| default/sveltos-management-workload | :Pod          | default   | nginx          | N/A     | 2022-09-30 13:41:05 | nginx-group      |
-			+-------------------------------------+---------------+-----------+----------------+---------+---------------------+------------------+
+			+-------------------------------------+--------------------+------+-----------+-------+---------+----------------------+-----------------+
+			|               CLUSTER               |      PROFILES      | KIND | NAMESPACE | NAME  | VERSION |         TIME         | DEPLOYMENT TYPE |
+			+-------------------------------------+--------------------+------+-----------+-------+---------+----------------------+-----------------+
+			| default/sveltos-management-workload | ClusterProfile/cp2 | Pod  | default   | nginx | -       | 2022-09-30T20:41:05Z | Managed cluster |
+			+-------------------------------------+--------------------+------+-----------+-------+---------+----------------------+-----------------+
 		*/
 
 		lines := strings.Split(buf.String(), "\n")
 		verifyResources(lines, clusterInfo, clusterProfileName1, resource1)
 		verifyResources(lines, clusterInfo, clusterProfileName2, resource2)
+
+		// The kind is in kubectl notation and a resource has no version: - is displayed
+		deployed := &resource1[0]
+		Expect(hasRow(buf.String(), clusterInfo, "ClusterProfile/"+clusterProfileName1,
+			show.FormatKind(deployed.Group, deployed.Kind), deployed.Namespace, deployed.Name, "-",
+			deployed.LastAppliedTime.UTC().Format(time.RFC3339), "Managed cluster")).To(BeTrue(), buf.String())
 
 		os.Stdout = old
 	})
