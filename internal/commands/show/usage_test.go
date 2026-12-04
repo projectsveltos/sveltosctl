@@ -91,10 +91,10 @@ var _ = Describe("Usage", func() {
 		/*
 			// Example of expected output
 			`+----------------+--------------------+---------------+-----------------------+
-			| RESOURCE KIND  | RESOURCE NAMESPACE | RESOURCE NAME |       CLUSTERS        |
-			+----------------+--------------------+---------------+-----------------------+
-			| ClusterProfile |                    | gauuu53n7r    | hme095dqji/yads0fjhoj |
-			| ClusterProfile |                    | qa8kxyhq9e    | p1d3rlx2sx/5trz9p06tk |
+			|      KIND      | NAMESPACE  |     NAME      |       CLUSTERS        |
+			+----------------+------------+---------------+-----------------------+
+			| ClusterProfile | -          | gauuu53n7r    | hme095dqji/yads0fjhoj |
+			| ClusterProfile | -          | qa8kxyhq9e    | p1d3rlx2sx/5trz9p06tk |
 			| ConfigMap      | gkxc9niba3         | o5fafy6bnn    | hme095dqji/yads0fjhoj |
 			| Secret         | 224c2ibzhz         | qkspgp7vp1    | p1d3rlx2sx/5trz9p06tk |
 			+----------------+--------------------+---------------+-----------------------+`
@@ -102,6 +102,11 @@ var _ = Describe("Usage", func() {
 
 		lines := strings.Split(buf.String(), "\n")
 		verifyClusterProfileUsage(lines, clusterProfile1)
+
+		// A cluster scoped resource has no namespace: - is displayed
+		Expect(hasRow(buf.String(), configv1beta1.ClusterProfileKind, "-", clusterProfile1.Name,
+			fmt.Sprintf("%s/%s", clusterProfile1.Status.MatchingClusterRefs[0].Namespace,
+				clusterProfile1.Status.MatchingClusterRefs[0].Name))).To(BeTrue(), buf.String())
 		verifyClusterProfileUsage(lines, clusterProfile2)
 		verifyUsage(lines, string(libsveltosv1beta1.ConfigMapReferencedResourceKind),
 			configMap.Namespace, configMap.Name, &clusterProfile1.Status.MatchingClusterRefs[0])

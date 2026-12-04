@@ -140,16 +140,13 @@ var _ = Describe("DryRun", func() {
 		/*
 			// This is an example of how the table needs to look like
 			   +------------------+---------------+-----------+----------------+-----------+--------------------------------+------------------+
-			   |      CLUSTER     | RESOURCE TYPE | NAMESPACE |      NAME      |  ACTION   |            MESSAGE             | CLUSTER PROFILES |
-			   +------------------+---------------+-----------+----------------+-----------+--------------------------------+------------------+
-			   | default/workload | helm release  | kyverno   | kyverno-latest | No Action | Already managing this helm     | cf1              |
-			   |                  |               |           |                |           | release and specified version  |                  |
-			   |                  |               |           |                |           | already installed              |                  |
-			   | default/workload | helm release  | nginx     | nginx-latest   | No Action | Already managing this helm     | cf1              |
-			   |                  |               |           |                |           | release and specified version  |                  |
-			   |                  |               |           |                |           | already installed              |                  |
-			   | default/workload | helm release  | mysql     | mysql          | Install   |                                | cf1              |
-			   +------------------+---------------+-----------+----------------+-----------+--------------------------------+------------------+
+			   |      CLUSTER     |        PROFILE        |   KIND    | NAMESPACE |      NAME      |  ACTION   |            MESSAGE             |
+			   +------------------+-----------------------+-----------+-----------+----------------+-----------+--------------------------------+
+			   | default/workload | ClusterProfile/cf1    | HelmChart | kyverno   | kyverno-latest | No Action | Already managing this helm     |
+			   |                  |                       |           |           |                |           | release and specified version  |
+			   |                  |                       |           |           |                |           | already installed              |
+			   | default/workload | ClusterProfile/cf1    | HelmChart | mysql     | mysql          | Install   | -                              |
+			   +------------------+-----------------------+-----------+-----------+----------------+-----------+--------------------------------+
 		*/
 
 		clusterInfo := fmt.Sprintf("%s/%s", clusterNamespace, clusterName)
@@ -157,6 +154,13 @@ var _ = Describe("DryRun", func() {
 		lines := strings.Split(buf.String(), "\n")
 		verifyReleaseReports(lines, clusterInfo, clusterProfileName1, releaseReports1)
 		verifyReleaseReports(lines, clusterInfo, clusterProfileName2, releaseReports2)
+
+		// Install has no message: - is displayed. The profile is displayed as kind/name, the
+		// helm release as a HelmChart
+		installReport := &releaseReports1[0]
+		Expect(hasRow(buf.String(), clusterInfo, "ClusterProfile/"+clusterProfileName1, "HelmChart",
+			installReport.ReleaseNamespace, installReport.ReleaseName, installReport.Action, "-")).To(BeTrue(),
+			buf.String())
 
 		os.Stdout = old
 	})
@@ -262,6 +266,13 @@ var _ = Describe("DryRun", func() {
 		lines := strings.Split(buf.String(), "\n")
 		verifyResourceReports(lines, clusterInfo, clusterProfileName1, resourceReports1)
 		verifyResourceReports(lines, clusterInfo, clusterProfileName2, resourceReports2)
+
+		// The kind is displayed in kubectl notation
+		installReport := &resourceReports1[0]
+		Expect(hasRow(buf.String(), clusterInfo, "ClusterProfile/"+clusterProfileName1,
+			show.FormatKind(installReport.Resource.Group, installReport.Resource.Kind),
+			installReport.Resource.Namespace, installReport.Resource.Name, installReport.Action, "-")).To(BeTrue(),
+			buf.String())
 
 		os.Stdout = old
 	})

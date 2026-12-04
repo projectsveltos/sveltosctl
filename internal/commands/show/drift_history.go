@@ -21,12 +21,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/docopt/docopt-go"
 	"github.com/go-logr/logr"
 	"github.com/olekukonko/tablewriter"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	configv1beta1 "github.com/projectsveltos/addon-controller/api/v1beta1"
 	libsveltosv1beta1 "github.com/projectsveltos/libsveltos/api/v1beta1"
@@ -35,9 +33,6 @@ import (
 )
 
 const (
-	// noValue is displayed in a column which does not apply to a drifted resource
-	noValue = "-"
-
 	// driftNotReported is displayed in place of the resource when a drift was detected
 	// but the component that detected it did not report which resources changed
 	driftNotReported = "(not reported)"
@@ -100,7 +95,7 @@ func displayDriftHistory(ctx context.Context, filter *DriftHistoryFilter, logger
 			continue
 		}
 
-		profile := fmt.Sprintf("%s/%s", ownerRef.Kind, ownerRef.Name)
+		profile := formatProfile(ownerRef.Kind, ownerRef.Name)
 		notes, err := appendDriftHistoryRows(clusterSummary, profile, filter.Feature, table)
 		if err != nil {
 			return err
@@ -142,7 +137,7 @@ func appendDriftHistoryRows(clusterSummary *configv1beta1.ClusterSummary, profil
 
 		if len(history.Resources) == 0 {
 			if err := table.Append(genDriftHistoryRow(clusterInfo, profile, featureID,
-				driftNotReported, noValue, noValue, formatDetectedTime(&history.LastDetectedTime), noValue)); err != nil {
+				driftNotReported, noValue, noValue, formatTime(&history.LastDetectedTime), noValue)); err != nil {
 				return nil, err
 			}
 		}
@@ -150,8 +145,8 @@ func appendDriftHistoryRows(clusterSummary *configv1beta1.ClusterSummary, profil
 		for j := range history.Resources {
 			resource := &history.Resources[j]
 			if err := table.Append(genDriftHistoryRow(clusterInfo, profile, featureID,
-				formatDriftedKind(resource), valueOrNone(resource.Namespace), resource.Name,
-				formatDetectedTime(&resource.DetectedTime), formatHelmRelease(resource))); err != nil {
+				formatKind(resource.Group, resource.Kind), valueOrNone(resource.Namespace), resource.Name,
+				formatTime(&resource.DetectedTime), formatHelmRelease(resource))); err != nil {
 				return nil, err
 			}
 		}
@@ -166,15 +161,6 @@ func appendDriftHistoryRows(clusterSummary *configv1beta1.ClusterSummary, profil
 	return notes, nil
 }
 
-// formatDriftedKind returns the resource kind in kubectl notation: Kind.group, or Kind for the core group
-func formatDriftedKind(resource *configv1beta1.DriftedResourceRef) string {
-	if resource.Group == "" {
-		return resource.Kind
-	}
-
-	return fmt.Sprintf("%s.%s", resource.Kind, resource.Group)
-}
-
 func formatHelmRelease(resource *configv1beta1.DriftedResourceRef) string {
 	if resource.HelmReleaseName == "" {
 		return noValue
@@ -185,18 +171,6 @@ func formatHelmRelease(resource *configv1beta1.DriftedResourceRef) string {
 	}
 
 	return fmt.Sprintf("%s/%s", resource.HelmReleaseNamespace, resource.HelmReleaseName)
-}
-
-func formatDetectedTime(detectedTime *metav1.Time) string {
-	return detectedTime.UTC().Format(time.RFC3339)
-}
-
-func valueOrNone(value string) string {
-	if value == "" {
-		return noValue
-	}
-
-	return value
 }
 
 // isValidDriftFeature returns true if feature is a feature for which drift is detected (case insensitive)

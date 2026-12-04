@@ -262,7 +262,7 @@ func formatResourceOwners(resource *healthmonitoring.UnhealthyResource) string {
 
 	owners := make([]string, len(resource.Profiles))
 	for i := range resource.Profiles {
-		owners[i] = fmt.Sprintf("%s/%s", resource.Profiles[i].Kind, resource.Profiles[i].Name)
+		owners[i] = formatProfile(resource.Profiles[i].Kind, resource.Profiles[i].Name)
 	}
 
 	return strings.Join(owners, ", ")
@@ -271,11 +271,11 @@ func formatResourceOwners(resource *healthmonitoring.UnhealthyResource) string {
 // formatObjectKind returns the resource kind in kubectl notation: Kind.group, or Kind for the core group
 func formatObjectKind(ref *corev1.ObjectReference) string {
 	gv, err := schema.ParseGroupVersion(ref.APIVersion)
-	if err != nil || gv.Group == "" {
+	if err != nil {
 		return ref.Kind
 	}
 
-	return fmt.Sprintf("%s.%s", ref.Kind, gv.Group)
+	return formatKind(gv.Group, ref.Kind)
 }
 
 // healthStateNotes returns what to print under the table to explain an absence of rows, so that an
@@ -337,7 +337,7 @@ func stateNote(subject string, state healthmonitoring.State) []string {
 }
 
 // UnhealthyResources shows the resources found not Healthy by health monitoring
-func UnhealthyResources(ctx context.Context, args []string, logger logr.Logger) error {
+func UnhealthyResources(ctx context.Context, args []string, logger logr.Logger) error { //nolint: dupl // same filters as the other show commands
 	doc := `Usage:
   sveltosctl show unhealthy-resources [options] [--namespace=<name>] [--cluster=<name>] [--cluster-type=<type>] [--profile=<name>] [--verbose]
 

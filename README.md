@@ -53,6 +53,18 @@ If you decide to run it as a binary:
   - [Contributing](#contributing)
   - [License](#license)
 
+## Output conventions
+
+The **show** commands displaying resources, helm charts or profiles format them the same way:
+1. a resource is identified by the columns KIND, NAMESPACE and NAME. The kind is in kubectl notation: `Pod`,
+`Deployment.apps`, `ClusterPolicy.kyverno.io`. A helm chart (release) has kind `HelmChart`.
+2. a profile is displayed as `ClusterProfile/name` or `Profile/name`. A Profile is in the namespace of the cluster
+it is deployed in.
+3. a column which does not apply, or whose value is empty, displays `-`. For instance the namespace of a
+cluster scoped resource.
+4. times are RFC3339, in UTC.
+5. when the table has a PROFILE column, it comes right after CLUSTER.
+
 ## Display deployed add-ons
 
 **show addons** can be used to display list of Kubernetes addons (resources/helm) releases deployed in CAPI clusters.
@@ -63,12 +75,12 @@ Displayed information contains:
 
 ```
 ./bin/sveltosctl show addons
-+-------------------------------------+---------------+-----------+----------------+---------+-------------------------------+------------------+
-|               CLUSTER               | RESOURCE TYPE | NAMESPACE |      NAME      | VERSION |             TIME              | CLUSTER PROFILE |
-+-------------------------------------+---------------+-----------+----------------+---------+-------------------------------+------------------+
-| default/sveltos-management-workload | helm chart    | kyverno   | kyverno-latest | v2.5.0  | 2022-09-30 11:48:45 -0700 PDT | clusterfeature1  |
-| default/sveltos-management-workload | :Pod          | default   | nginx          | N/A     | 2022-09-30 13:41:05 -0700 PDT | clusterfeature2  |
-+-------------------------------------+---------------+-----------+----------------+---------+-------------------------------+------------------+
+┌─────────────────────────────────────┬────────────────────────────────┬───────────┬───────────┬────────────────┬─────────┬──────────────────────┬─────────────────┐
+│               CLUSTER               │            PROFILES            │    KIND   │ NAMESPACE │      NAME      │ VERSION │         TIME         │ DEPLOYMENT TYPE │
+├─────────────────────────────────────┼────────────────────────────────┼───────────┼───────────┼────────────────┼─────────┼──────────────────────┼─────────────────┤
+│ default/sveltos-management-workload │ ClusterProfile/clusterfeature1 │ HelmChart │ kyverno   │ kyverno-latest │ v2.5.0  │ 2022-09-30T18:48:45Z │ Managed cluster │
+│ default/sveltos-management-workload │ ClusterProfile/clusterfeature2 │ Pod       │ default   │ nginx          │ -       │ 2022-09-30T20:41:05Z │ Managed cluster │
+└─────────────────────────────────────┴────────────────────────────────┴───────────┴───────────┴────────────────┴─────────┴──────────────────────┴─────────────────┘
 ```
 
 **show addons** command has some argurments which allow filtering by:
@@ -93,11 +105,11 @@ and/or newer same-minor patch version available upstream. Charts already on the 
 
 ```
 ./bin/sveltosctl show helm-updates
-+-------------------------------------+-----------+--------------+-----------------+---------------+---------------------+
-|               CLUSTER               | NAMESPACE | RELEASE NAME | CURRENT VERSION | NEWER VERSION | NEWER PATCH VERSION |
-+-------------------------------------+-----------+--------------+-----------------+---------------+---------------------+
-| default/sveltos-management-workload | kyverno   | kyverno      | v3.1.0          | v3.3.0        | v3.1.4              |
-+-------------------------------------+-----------+--------------+-----------------+---------------+---------------------+
+┌─────────────────────────────────────┬───────────┬─────────┬─────────────────┬───────────────┬─────────────────────┐
+│               CLUSTER               │ NAMESPACE │   NAME  │ CURRENT VERSION │ NEWER VERSION │ NEWER PATCH VERSION │
+├─────────────────────────────────────┼───────────┼─────────┼─────────────────┼───────────────┼─────────────────────┤
+│ default/sveltos-management-workload │ kyverno   │ kyverno │ v3.1.0          │ v3.3.0        │ v3.1.4              │
+└─────────────────────────────────────┴───────────┴─────────┴─────────────────┴───────────────┴─────────────────────┘
 ```
 
 **show helm-updates** command has some arguments which allow filtering by:
@@ -202,6 +214,50 @@ Usage:
                              Resources no profile owns are not displayed. If not specified all profiles are considered.
 ```
 
+## Display pending features
+
+**show pending-features** displays the features (Helm, Resources, Kustomize) with changes not deployed yet because
+reconciliation is suspended, for instance because the cluster is paused. It shows what will be deployed once
+reconciliation resumes. For each feature the reason is displayed, and the items that changed (Helm charts,
+referenced ConfigMaps and Secrets, sources) when they can be established.
+
+```
+./bin/sveltosctl show pending-features
+┌─────────────────────────────┬─────────────────────────────────────────┬───────────┬──────────────────────┬───────────┬──────────────┬─────────────────────┬───────────────────────────────────────────────────┐
+│           CLUSTER           │                 PROFILE                 │  FEATURE  │        REASON        │    KIND   │  NAMESPACE   │         NAME        │                       CHANGE                      │
+├─────────────────────────────┼─────────────────────────────────────────┼───────────┼──────────────────────┼───────────┼──────────────┼─────────────────────┼───────────────────────────────────────────────────┤
+│ default/clusterapi-workload │ ClusterProfile/deploy-cert-manager      │ Helm      │ ConfigurationChanged │ HelmChart │ cert-manager │ cert-manager        │ Changed (version: v1.19.4 -> v1.19.5)             │
+│ default/clusterapi-workload │ ClusterProfile/deploy-kyverno           │ Helm      │ ConfigurationChanged │ HelmChart │ kyverno      │ kyverno-latest      │ Changed (version: 3.7.1 -> 3.7.2; values changed) │
+│ default/clusterapi-workload │ ClusterProfile/deploy-kyverno-resources │ Resources │ ConfigurationChanged │ ConfigMap │ default      │ disallow-latest-tag │ Changed                                           │
+│ default/clusterapi-workload │ ClusterProfile/deploy-resources         │ Resources │ ConfigurationChanged │ Secret    │ default      │ imported-secret     │ Changed (referenced in templateResourceRefs)      │
+└─────────────────────────────┴─────────────────────────────────────────┴───────────┴──────────────────────┴───────────┴──────────────┴─────────────────────┴───────────────────────────────────────────────────┘
+```
+
+When the change cannot be attributed to an item (profile settings, content fetched from a remote URL) the feature is
+displayed on a single row, with the explanation in the CHANGE column. When more items changed than can be reported, a
+note under the table says the list is incomplete. When nothing is pending, a note says so.
+
+**show pending-features** command has some arguments which allow filtering by:
+1. clusters' namespace
+2. clusters' name
+3. cluster type
+4. profile name
+
+```
+./bin/sveltosctl show pending-features --help
+Usage:
+  sveltosctl show pending-features [options] [--namespace=<name>] [--cluster=<name>] [--cluster-type=<type>] [--profile=<name>] [--verbose]
+
+     --namespace=<name>      Show pending features of clusters in this namespace.
+                             If not specified all namespaces are considered.
+     --cluster=<name>        Show pending features of cluster with name.
+                             If not specified all cluster names are considered.
+     --cluster-type=<type>   Show pending features of clusters with this type
+                             (Capi or Sveltos). If not specified all cluster types are considered.
+     --profile=<name>        Show only the pending features of the (Cluster)Profile with this name.
+                             If not specified all profiles are considered.
+```
+
 ## Register a cluster
 
 If there is kubeconfig with multiple contexts, the option __fleet-cluster-context__
@@ -227,16 +283,13 @@ Please see [documentation](https://projectsveltos.github.io/sveltos/)
 For instance:
 
 ```
-+-------------------------------------+--------------------------+----------------+-------------------------+----------------------------+
-|               CLUSTER               |           GVK            |   NAMESPACE    |          NAME           |          MESSAGE           |
-+-------------------------------------+--------------------------+----------------+-------------------------+----------------------------+
-| default/sveltos-management-workload | apps/v1, Kind=Deployment | kube-system    | calico-kube-controllers | All replicas 1 are healthy |
-|                                     |                          | kube-system    | coredns                 | All replicas 2 are healthy |
-|                                     |                          | projectsveltos | sveltos-agent-manager   | All replicas 1 are healthy |
-| gke/production                      | apps/v1, Kind=Deployment | kube-system    | calico-kube-controllers | All replicas 1 are healthy |
-|                                     |                          | kube-system    | coredns                 | All replicas 2 are healthy |
-|                                     |                          | projectsveltos | sveltos-agent-manager   | All replicas 1 are healthy |
-+-------------------------------------+--------------------------+----------------+-------------------------+----------------------------+
+┌─────────────────────────────────────┬─────────────────┬────────────────┬─────────────────────────┬────────────────────────────┐
+│               CLUSTER               │       KIND      │   NAMESPACE    │           NAME          │          MESSAGE           │
+├─────────────────────────────────────┼─────────────────┼────────────────┼─────────────────────────┼────────────────────────────┤
+│ default/sveltos-management-workload │ Deployment.apps │ kube-system    │ calico-kube-controllers │ All replicas 1 are healthy │
+│ default/sveltos-management-workload │ Deployment.apps │ kube-system    │ coredns                 │ All replicas 2 are healthy │
+│ default/sveltos-management-workload │ Deployment.apps │ projectsveltos │ sveltos-agent-manager   │ All replicas 1 are healthy │
+└─────────────────────────────────────┴─────────────────┴────────────────┴─────────────────────────┴────────────────────────────┘
 ```
 
 ## Display usage
@@ -249,12 +302,12 @@ Such information is useful to see what CAPI clusters would be affected by a chan
 
 ```
 ./bin/sveltosctl show usage
-----------------+--------------------+----------------------------+-------------------------------------+
-| RESOURCE KIND  | RESOURCE NAMESPACE |       RESOURCE NAME        |              CLUSTERS               |
-+----------------+--------------------+----------------------------+-------------------------------------+
-| ClusterProfile |                    | mgianluc                   | default/sveltos-management-workload |
-| ConfigMap      | default            | kyverno-disallow-gateway-2 | default/sveltos-management-workload |
-+----------------+--------------------+----------------------------+-------------------------------------+
+┌────────────────┬───────────┬────────────────────────────┬─────────────────────────────────────┐
+│      KIND      │ NAMESPACE │            NAME            │               CLUSTERS              │
+├────────────────┼───────────┼────────────────────────────┼─────────────────────────────────────┤
+│ ClusterProfile │ -         │ mgianluc                   │ default/sveltos-management-workload │
+│ ConfigMap      │ default   │ kyverno-disallow-gateway-2 │ default/sveltos-management-workload │
+└────────────────┴───────────┴────────────────────────────┴─────────────────────────────────────┘
 ```
 
 ## Multi-tenancy: display admin permissions
@@ -305,17 +358,17 @@ Here is an example of outcome
 
 ```
 ./bin/sveltosctl show dryrun
-+-------------------------------------+--------------------------+-----------+----------------+-----------+--------------------------------+------------------+
-|               CLUSTER               |      RESOURCE TYPE       | NAMESPACE |      NAME      |  ACTION   |            MESSAGE             | CLUSTER PROFILE |
-+-------------------------------------+--------------------------+-----------+----------------+-----------+--------------------------------+------------------+
-| default/sveltos-management-workload | helm release             | kyverno   | kyverno-latest | Install   |                                | dryrun           |
-| default/sveltos-management-workload | helm release             | nginx     | nginx-latest   | Install   |                                | dryrun           |
-| default/sveltos-management-workload | :Pod                     | default   | nginx          | No Action | Object already deployed.       | dryrun           |
-|                                     |                          |           |                |           | And policy referenced by       |                  |
-|                                     |                          |           |                |           | ClusterProfile has not changed |                  |
-|                                     |                          |           |                |           | since last deployment.         |                  |
-| default/sveltos-management-workload | kyverno.io:ClusterPolicy |           | no-gateway     | Create    |                                | dryrun           |
-+-------------------------------------+--------------------------+-----------+----------------+-----------+--------------------------------+------------------+
+┌─────────────────────────────────────┬───────────────────────┬──────────────────────────┬───────────┬────────────────┬───────────┬────────────────────────────────┐
+│               CLUSTER               │        PROFILE        │           KIND           │ NAMESPACE │      NAME      │   ACTION  │            MESSAGE             │
+├─────────────────────────────────────┼───────────────────────┼──────────────────────────┼───────────┼────────────────┼───────────┼────────────────────────────────┤
+│ default/sveltos-management-workload │ ClusterProfile/dryrun │ HelmChart                │ kyverno   │ kyverno-latest │ Install   │ -                              │
+│ default/sveltos-management-workload │ ClusterProfile/dryrun │ HelmChart                │ nginx     │ nginx-latest   │ Install   │ -                              │
+│ default/sveltos-management-workload │ ClusterProfile/dryrun │ Pod                      │ default   │ nginx          │ No Action │ Object already deployed.       │
+│                                     │                       │                          │           │                │           │ And policy referenced by       │
+│                                     │                       │                          │           │                │           │ ClusterProfile has not changed │
+│                                     │                       │                          │           │                │           │ since last deployment.         │
+│ default/sveltos-management-workload │ ClusterProfile/dryrun │ ClusterPolicy.kyverno.io │ -         │ no-gateway     │ Create    │ -                              │
+└─────────────────────────────────────┴───────────────────────┴──────────────────────────┴───────────┴────────────────┴───────────┴────────────────────────────────┘
 ```
 
 
