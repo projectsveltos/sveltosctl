@@ -55,7 +55,7 @@ func displayHelmUpdates(ctx context.Context, passedNamespace, passedCluster, pas
 	logger logr.Logger) error {
 
 	table := tablewriter.NewWriter(os.Stdout)
-	table.Header("CLUSTER", "NAMESPACE", "RELEASE NAME", "CURRENT VERSION", "NEWER VERSION", "NEWER PATCH VERSION")
+	table.Header("CLUSTER", "NAMESPACE", "NAME", "CURRENT VERSION", "NEWER VERSION", "NEWER PATCH VERSION")
 
 	if err := displayHelmUpdatesInNamespaces(ctx, passedNamespace, passedCluster,
 		passedClusterType, table, logger); err != nil {

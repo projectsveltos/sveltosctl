@@ -45,6 +45,7 @@ func Show(ctx context.Context, args []string, logger logr.Logger) error {
     helm-updates         Displays information on Helm charts deployed in clusters for which a newer version or patch is available.
     drift-history        Displays the resources that drifted from the configuration Sveltos deployed, and when the drift was detected.
     unhealthy-resources  Displays the resources that health monitoring found not Healthy, with the profile owning the HealthCheck that reported them.
+    pending-features     Displays the features with changes not deployed yet because reconciliation is suspended (for instance the cluster is paused).
 
 Options:
   -h --help       Show this screen.
@@ -94,6 +95,8 @@ See 'sveltosctl show <subcommand> --help' to read about a specific subcommand.
 			err = show.DriftHistory(ctx, arguments, logger)
 		case "unhealthy-resources":
 			err = show.UnhealthyResources(ctx, arguments, logger)
+		case "pending-features":
+			err = show.PendingFeatures(ctx, arguments, logger)
 		default:
 			//nolint: forbidigo // print doc
 			fmt.Println(doc)

@@ -35,14 +35,14 @@ import (
 )
 
 var (
-	// resourceKind indentifies the type of resource (ClusterProfile, ConfigMap, Secret)
+	// resourceKind indentifies the type of resource (ClusterProfile, Profile, ConfigMap, Secret)
 	// resourceNamespace and resourceName is the kubernetes resource namespace/name
 	// clusters is the list of clusters where resource content is deployed
 	genUsageRow = func(resourceKind, resourceNamespace, resourceName string, clusters []string,
 	) []string {
 		return []string{
 			resourceKind,
-			resourceNamespace,
+			valueOrNone(resourceNamespace),
 			resourceName,
 			strings.Join(clusters, "\n"),
 		}
@@ -51,7 +51,7 @@ var (
 
 func showUsage(ctx context.Context, kind, passedNamespace, passedName string, logger logr.Logger) error {
 	table := tablewriter.NewWriter(os.Stdout)
-	table.Header("RESOURCE KIND", "RESOURCE NAMESPACE", "RESOURCE NAME", "CLUSTERS")
+	table.Header("KIND", "NAMESPACE", "NAME", "CLUSTERS")
 
 	if kind == "" || kind == configv1beta1.ClusterProfileKind {
 		if err := showUsageForClusterProfiles(ctx, passedName, table, logger); err != nil {

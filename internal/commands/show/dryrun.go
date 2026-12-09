@@ -40,20 +40,20 @@ import (
 
 var (
 	// cluster represents the cluster => namespace/name
+	// profile is the ClusterProfile/Profile (kind/name) causing the resource to be deployed in the cluster
+	// resourceKind is the kind of the resource, HelmChart for a helm release
 	// resourceNamespace and resourceName is the kubernetes resource/helm release namespace/name
 	// action represents the type of action that would be take effect on the resource
-	// clusterProfileNames is the list of all ClusterProfiles causing the resource to be deployed
-	// in the cluster
-	genDryRunRow = func(cluster, resourceType, resourceNamespace, resourceName, action, message, clusterProfileName string,
+	genDryRunRow = func(cluster, profile, resourceKind, resourceNamespace, resourceName, action, message string,
 	) []string {
 		return []string{
 			cluster,
-			resourceType,
-			resourceNamespace,
+			profile,
+			resourceKind,
+			valueOrNone(resourceNamespace),
 			resourceName,
 			action,
-			message,
-			clusterProfileName,
+			valueOrNone(message),
 		}
 	}
 )
@@ -77,7 +77,7 @@ func displayDryRun(ctx context.Context, passedNamespace, passedCluster, passedPr
 	rawDiff bool, logger logr.Logger) error {
 
 	table := tablewriter.NewWriter(os.Stdout)
-	table.Header("CLUSTER", "RESOURCE TYPE", "NAMESPACE", "NAME", "ACTION", "MESSAGE", "PROFILE")
+	table.Header("CLUSTER", "PROFILE", "KIND", "NAMESPACE", "NAME", "ACTION", "MESSAGE")
 
 	if err := displayDryRunInNamespaces(ctx, passedNamespace, passedCluster,
 		passedProfile, table, rawDiff, logger); err != nil {
@@ -142,9 +142,9 @@ func displayDryRunInNamespace(ctx context.Context, namespace, passedCluster, pas
 		// Create a regular expression pattern to match strings that start with "p--"
 		match := pattern.MatchString(cr.Name)
 		if match {
-			profileName = fmt.Sprintf("Profile/%s", profileLabel)
+			profileName = formatProfile(configv1beta1.ProfileKind, profileLabel)
 		} else {
-			profileName = fmt.Sprintf("ClusterProfile/%s", profileLabel)
+			profileName = formatProfile(configv1beta1.ClusterProfileKind, profileLabel)
 		}
 
 		if doConsiderClusterReport(cr, passedCluster) &&
@@ -177,8 +177,8 @@ func displayDryRunForCluster(clusterReport *configv1beta1.ClusterReport, profile
 		if report.Action == string(configv1beta1.UpdateHelmValuesAction) {
 			message = updateMessage
 		}
-		if err := table.Append(genDryRunRow(clusterInfo, "helm release", report.ReleaseNamespace, report.ReleaseName,
-			report.Action, message, profileName)); err != nil {
+		if err := table.Append(genDryRunRow(clusterInfo, profileName, helmChartKind, report.ReleaseNamespace,
+			report.ReleaseName, report.Action, message)); err != nil {
 			return err
 		}
 		if rawDiff && report.Message != "" && report.Action == string(configv1beta1.UpdateHelmValuesAction) {
@@ -191,13 +191,13 @@ func displayDryRunForCluster(clusterReport *configv1beta1.ClusterReport, profile
 	updateMessage = "use --raw-diff to see full diff"
 	for i := range clusterReport.Status.ResourceReports {
 		report := &clusterReport.Status.ResourceReports[i]
-		groupKind := fmt.Sprintf("%s:%s", report.Resource.Group, report.Resource.Kind)
+		kind := formatKind(report.Resource.Group, report.Resource.Kind)
 		message := report.Message
 		if report.Action == string(libsveltosv1beta1.UpdateResourceAction) {
 			message = updateMessage
 		}
-		row := genDryRunRow(clusterInfo, groupKind, report.Resource.Namespace, report.Resource.Name,
-			report.Action, message, profileName)
+		row := genDryRunRow(clusterInfo, profileName, kind, report.Resource.Namespace, report.Resource.Name,
+			report.Action, message)
 		if err := appendDryRunRow(table, row, report.Action); err != nil {
 			return err
 		}
@@ -210,13 +210,13 @@ func displayDryRunForCluster(clusterReport *configv1beta1.ClusterReport, profile
 
 	for i := range clusterReport.Status.KustomizeResourceReports {
 		report := &clusterReport.Status.KustomizeResourceReports[i]
-		groupKind := fmt.Sprintf("%s:%s", report.Resource.Group, report.Resource.Kind)
+		kind := formatKind(report.Resource.Group, report.Resource.Kind)
 		message := report.Message
 		if report.Action == string(libsveltosv1beta1.UpdateResourceAction) {
 			message = updateMessage
 		}
-		row := genDryRunRow(clusterInfo, groupKind, report.Resource.Namespace, report.Resource.Name,
-			report.Action, message, profileName)
+		row := genDryRunRow(clusterInfo, profileName, kind, report.Resource.Namespace, report.Resource.Name,
+			report.Action, message)
 		if err := appendDryRunRow(table, row, report.Action); err != nil {
 			return err
 		}

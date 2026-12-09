@@ -38,13 +38,13 @@ import (
 
 var (
 	// cluster represents the cluster => namespace/name
-	// gvk represents the resource group/version/kind
+	// resourceKind is the resource kind, in kubectl notation (Kind.group)
 	// resourceNamespace and resourceName is the kubernetes resource namespace/name
-	genResourceRow = func(cluster, resourceGVK, resourceNamespace, resourceName, message string) []string {
+	genResourceRow = func(cluster, resourceKind, resourceNamespace, resourceName, message string) []string {
 		return []string{
 			cluster,
-			resourceGVK,
-			resourceNamespace,
+			resourceKind,
+			valueOrNone(resourceNamespace),
 			resourceName,
 			message,
 		}
@@ -58,7 +58,7 @@ func displayResources(ctx context.Context,
 	table := tablewriter.NewWriter(os.Stdout)
 
 	if !full {
-		table.Header("CLUSTER", "GVK", "NAMESPACE", "NAME", "MESSAGE")
+		table.Header("CLUSTER", "KIND", "NAMESPACE", "NAME", "MESSAGE")
 		table.Configure(func(config *tablewriter.Config) {
 			config.Row.Merging.Mode = tw.MergeHorizontal
 		})
@@ -139,8 +139,9 @@ func displayResource(resourceStatus *libsveltosv1beta1.ResourceStatus,
 ) error {
 
 	clusterInfo := fmt.Sprintf("%s/%s", clusterNamespace, clusterName)
-	gvk := resourceStatus.ObjectRef.GroupVersionKind().String()
-	resourceNamespace := resourceStatus.ObjectRef.Namespace
+	gvk := resourceStatus.ObjectRef.GroupVersionKind()
+	kind := formatKind(gvk.Group, gvk.Kind)
+	resourceNamespace := valueOrNone(resourceStatus.ObjectRef.Namespace)
 	resourceName := resourceStatus.ObjectRef.Name
 	message := resourceStatus.Message
 
@@ -149,7 +150,7 @@ func displayResource(resourceStatus *libsveltosv1beta1.ResourceStatus,
 		redColor := color.New(color.FgRed, color.Bold)
 		coloredData := []string{
 			blackColor.Sprint(clusterInfo),
-			blackColor.Sprint(gvk),
+			blackColor.Sprint(kind),
 			redColor.Sprint(resourceNamespace),
 			redColor.Sprint(resourceName),
 			blackColor.Sprint(message),
@@ -157,7 +158,7 @@ func displayResource(resourceStatus *libsveltosv1beta1.ResourceStatus,
 		return table.Append(coloredData)
 	}
 
-	return table.Append(genResourceRow(clusterInfo, gvk, resourceNamespace, resourceName, message))
+	return table.Append(genResourceRow(clusterInfo, kind, resourceNamespace, resourceName, message))
 }
 
 func printResource(resourceStatus *libsveltosv1beta1.ResourceStatus,
